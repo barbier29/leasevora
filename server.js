@@ -11,6 +11,16 @@ const { seedAdmin, seedDemo, requireAuth, requireNotDemo } = require('./middlewa
 // seedAdmin() est appelé APRÈS syncFromSupabase() dans app.listen
 
 const app = express();
+// Avant express.static : sinon la page d'accueil et les fichiers statiques
+// partent sans ces en-têtes.
+app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+});
+
 const corsOptions = process.env.NODE_ENV === 'production'
     ? { origin: process.env.ALLOWED_ORIGIN || true, credentials: true }
     : { origin: true, credentials: true };
@@ -24,14 +34,6 @@ app.use(express.static(path.join(__dirname, 'public'), {
         }
     }
 }));
-
-app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('X-XSS-Protection', '1; mode=block');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    next();
-});
 
 // Santé du service — public, utilisé par le keep-alive et tout monitoring
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
@@ -131,6 +133,10 @@ const PORT = process.env.PORT || 3002;
 
 if (!process.env.JWT_SECRET) {
     console.warn('⚠️  JWT_SECRET non défini dans .env — utilisation de la clé par défaut (non sécurisé en production)');
+}
+
+if (process.env.NODE_ENV === 'production' && !process.env.APP_URL && !process.env.RENDER_EXTERNAL_URL) {
+    console.warn('⚠️  APP_URL non défini — les liens de réinitialisation de mot de passe pointeront vers localhost');
 }
 
 const { syncFromSupabase, migrateVerifTokens } = require('./store');

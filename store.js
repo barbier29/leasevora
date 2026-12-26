@@ -46,8 +46,9 @@ async function syncFromSupabase() {
                                     Object.keys(localData.orgs || {}).length > 0 ||
                                     (localData.properties || []).length > 0;
                 if (hasRealData) {
-                    await pushToSupabase(localData);
-                    console.log('✅ Données initiales envoyées à Supabase');
+                    if (await pushToSupabase(localData)) {
+                        console.log('✅ Données initiales envoyées à Supabase');
+                    }
                 } else {
                     console.log('ℹ️  Supabase vide et données locales vides — rien à pousser');
                 }
@@ -62,10 +63,11 @@ async function syncFromSupabase() {
     }
 }
 
+// Retourne true si Supabase a confirmé l'écriture, false sinon.
 async function pushToSupabase(data) {
-    if (!USE_SUPABASE) return;
+    if (!USE_SUPABASE) return false;
     try {
-        await fetch(`${SUPABASE_URL}/rest/v1/store`, {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/store`, {
             method: 'POST',
             headers: {
                 'apikey': SUPABASE_KEY,
@@ -75,8 +77,16 @@ async function pushToSupabase(data) {
             },
             body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() })
         });
+        // fetch ne lève pas d'erreur sur un refus HTTP (clé expirée, quota…)
+        if (!res.ok) {
+            const detail = (await res.text().catch(() => '')).slice(0, 300);
+            console.error(`❌ SAUVEGARDE SUPABASE REFUSÉE (HTTP ${res.status}) — données non sauvegardées à distance : ${detail}`);
+            return false;
+        }
+        return true;
     } catch (e) {
-        console.error('⚠️  Supabase write failed:', e.message);
+        console.error('❌ SAUVEGARDE SUPABASE ÉCHOUÉE — données non sauvegardées à distance :', e.message);
+        return false;
     }
 }
 
@@ -378,8 +388,9 @@ async function flushAndExit(signal) {
             const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
             const hasUsers = (data.users || []).length > 0;
             if (hasUsers) {
-                await pushToSupabase(data);
-                console.log('✅ Données sauvegardées dans Supabase avant arrêt');
+                if (await pushToSupabase(data)) {
+                    console.log('✅ Données sauvegardées dans Supabase avant arrêt');
+                }
             }
         } catch (e) {
             console.error('⚠️  Flush final échoué:', e.message);

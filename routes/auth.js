@@ -8,6 +8,17 @@ const { hashPwd, verifyPwd, isLegacyHash, createToken, sessions, requireAuth } =
 const hasHtml = s => typeof s === 'string' && /[<>]/.test(s);
 const isEmail = s => typeof s === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
 
+// ── Adresse publique du site ───────────────────────────────────────────────
+// Vient UNIQUEMENT de la configuration, jamais de la requête : les en-têtes
+// Origin/Host sont falsifiables, et un lien de réinitialisation pointant vers
+// le site d'un attaquant lui livrerait le token de la victime.
+// RENDER_EXTERNAL_URL est fournie automatiquement par Render.
+function publicBaseUrl() {
+    const url = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL
+        || `http://localhost:${process.env.PORT || 3002}`;
+    return url.replace(/\/+$/, '');
+}
+
 // ── Envoi d'email plateforme (mot de passe oublié) ─────────────────────────
 // SMTP global via variables d'environnement Render : SMTP_HOST, SMTP_PORT,
 // SMTP_USER, SMTP_PASS. Sans configuration, le lien est écrit dans les logs
@@ -186,8 +197,7 @@ router.post('/forgot-password', async (req, res) => {
         user.reset_expires = new Date(Date.now() + 3600000).toISOString();
         save(data);
 
-        const host = req.headers.origin || `${req.protocol}://${req.get('host')}`;
-        const link = `${host}/reset/${user.reset_token}`;
+        const link = `${publicBaseUrl()}/reset/${user.reset_token}`;
         const sent = await sendPlatformEmail(user.email, '🔑 Réinitialisation de votre mot de passe Leasevora', `
             <div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;background:#faf9f5;border-radius:16px">
               <h2 style="margin:0 0 8px;color:#1c1b18;font-size:22px">Réinitialiser votre mot de passe</h2>
